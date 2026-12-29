@@ -49,7 +49,7 @@ struct Contours {
 };
 
 struct Refiner {
-  const Vec& x;
+  const Signal x;
   double fs;
   double tie;   // added before rounding sample positions: 0.001 in Harvest, 0 in StoneMask
   int n = 0;    // FFT length that defines the bins
@@ -125,10 +125,14 @@ struct Refiner {
 
 // ---- Harvest -------------------------------------------------------------------------------
 
-struct Cands {            // candidates x frames
-  int rows, frames;
+// Refined candidates of the frames, one after the other. The original has a matrix that is as high as the frame with most
+// candidates needs, filled up with zeros. A run of zeros has the effect of one zero, so only one is stored.
+struct Cands {
+  std::vector<size_t> start{0};   // of each frame, and the end of the last one
   Vec f0, score;
-  const double* col(int i) const { return &f0[size_t(i) * rows]; }
+  int frames() const { return int(start.size()) - 1; }
+  int rows(int i) const { return int(start[i + 1] - start[i]); }
+  const double* col(int i) const { return &f0[start[i]]; }
 };
 
 // SelectBestF0 of Harvest.m; the comparison form matters for NaN and ties (the last best wins)
@@ -156,15 +160,20 @@ std::vector<Vec> raw_candidates(const Vec& y, double fs, const Vec& bounds, cons
   // block b yields filtered samples b*hop .. b*hop+hop-1 for a filter that reaches H back and H forward;
   // stored with `lead` = longest / 2 samples before the first output
   const int lead = longest / 2;
-  Vec seg(size_t(blocks) * block, 0.0), out(seg.size());
-  for (int b = 0; b < blocks; ++b) {
-    // MATLAB reads one sample beyond the centre of the filter: output i is centred on i + 1
-    const long from = long(b) * hop - lead + 1;
-    for (int i = 0; i < block; ++i)
-      if (from + i >= 0 && from + i < len) seg[size_t(b) * block + i] = y[from + i];
+  const int batch = 8;   // blocks per FFT call: enough to vectorise, and few enough for the cache
+  Vec work(size_t(batch) * block);
+  CVec spec(size_t(blocks) * bins), prod(size_t(batch) * bins);
+  for (int b0 = 0; b0 < blocks; b0 += batch) {
+    const int count = std::min(batch, blocks - b0);
+    std::fill(work.begin(), work.end(), 0.0);
+    for (int b = 0; b < count; ++b) {
+      // MATLAB reads one sample beyond the centre of the filter: output i is centred on i + 1
+      const long from = long(b0 + b) * hop - lead + 1;
+      for (int i = 0; i < block; ++i)
+        if (from + i >= 0 && from + i < len) work[size_t(b) * block + i] = y[from + i];
+    }
+    rfft_many(work.data(), &spec[size_t(b0) * bins], block, count);
   }
-  CVec spec(size_t(blocks) * bins), prod(spec.size());
-  rfft_many(seg.data(), spec.data(), block, blocks);
 
   std::vector<Vec> found(frames);
   std::vector<int> run(frames, 0);
@@ -185,15 +194,16 @@ std::vector<Vec> raw_candidates(const Vec& y, double fs, const Vec& bounds, cons
     for (int i = -half; i <= half; ++i)
       filt[(i + block) % block] = w[i + half] * std::cos(2 * kPi * f * i / fs);
     rfft_many(filt.data(), h.data(), block, 1);
-    for (int b = 0; b < blocks; ++b) {
-      const cd* s = &spec[size_t(b) * bins];
-      cd* p = &prod[size_t(b) * bins];
-      for (int k = 0; k < bins; ++k) p[k] = s[k] * h[k].real();  // even filter: real spectrum
-    }
-    irfft_many(prod.data(), out.data(), block, blocks);
-    for (int b = 0; b < blocks; ++b) {
-      const double* o = &out[size_t(b) * block + lead];
-      std::copy(o, o + std::min(hop, len - b * hop), &filtered[size_t(b) * hop]);
+    for (int b0 = 0; b0 < blocks; b0 += batch) {
+      const int count = std::min(batch, blocks - b0);
+      const cd* s = &spec[size_t(b0) * bins];
+      for (int b = 0; b < count; ++b)
+        for (int k = 0; k < bins; ++k) prod[size_t(b) * bins + k] = s[size_t(b) * bins + k] * h[k].real();  // even filter: real spectrum
+      irfft_many(prod.data(), work.data(), block, count);
+      for (int b = 0; b < count; ++b) {
+        const double* o = &work[size_t(b) * block + lead];
+        std::copy(o, o + std::min(hop, len - (b0 + b) * hop), &filtered[size_t(b0 + b) * hop]);
+      }
     }
     if (!c.compute(filtered.data(), len, fs, t)) {
       for (int i = 0; i < frames; ++i) close_run(i);
@@ -339,11 +349,33 @@ struct SharedRefiner {
 Cands refine(const Vec& y, double fs, const Vec& t, const std::vector<Vec>& found, double f0_floor,
              double f0_ceil) {
   const int frames = int(t.size());
-  int most = 0;
-  for (const auto& f : found) most = std::max(most, int(f.size()));
-  Cands c{std::max(1, 7 * most), frames, {}, {}};
-  c.f0.assign(size_t(c.rows) * frames, 0.0);
-  c.score.assign(c.f0.size(), 0.0);
+  size_t most = 0, total = 0;
+  for (const auto& f : found) {
+    most = std::max(most, f.size());
+    total += f.size();
+  }
+  Cands c;
+  c.start.reserve(size_t(frames) + 1);
+  c.f0.reserve(7 * total + 8 * size_t(frames));   // an upper limit; what is not used does not occupy memory
+  c.score.reserve(c.f0.capacity());
+  // Frames that still get candidates: i is complete after the turn of i + 3. Those of `from` are followed by zeros
+  // unless there are `most` of them, and so are frames near the ends.
+  Vec open_f0[7], open_score[7];
+  auto add = [&](int i, double f, double s) {
+    Vec& v = open_f0[i % 7];
+    if (f == 0 && !v.empty() && v.back() == 0) return;
+    v.push_back(f);
+    open_score[i % 7].push_back(s);
+  };
+  auto close = [&](int i) {
+    if (i + 3 >= frames || open_f0[i % 7].empty()) add(i, 0, 0);
+    c.f0.insert(c.f0.end(), open_f0[i % 7].begin(), open_f0[i % 7].end());
+    c.score.insert(c.score.end(), open_score[i % 7].begin(), open_score[i % 7].end());
+    c.start.push_back(c.f0.size());
+    open_f0[i % 7].clear();
+    open_score[i % 7].clear();
+  };
+  for (int i = 0; i < std::min(3, frames); ++i) add(i, 0, 0);
   SharedRefiner r{Refiner{y, fs, 0.001}};
   for (int from = 0; from < frames; ++from) {
     const int a = std::max(0, from - 3), count = std::min(frames - 1, from + 3) - a + 1;
@@ -353,27 +385,34 @@ Cands refine(const Vec& y, double fs, const Vec& t, const std::vector<Vec>& foun
       r.run(&t[a], count, refined, score);
       for (int k = 0; k < count; ++k) {
         if (refined[k] < f0_floor || refined[k] > f0_ceil || score[k] < 2.5) refined[k] = score[k] = 0;
-        const size_t at = size_t(a + k) * c.rows + (from - (a + k) + 3) * most + j;
-        c.f0[at] = refined[k];
-        c.score[at] = score[k];
+        add(a + k, refined[k], score[k]);
       }
     }
+    if (found[from].size() < most)
+      for (int k = 0; k < count; ++k) add(a + k, 0, 0);
+    if (from >= 3) close(from - 3);
   }
+  for (int i = std::max(0, frames - 3); i < frames; ++i) close(i);
   return c;
 }
 
-Cands remove_unreliable(const Cands& c) {
-  Cands out = c;
-  for (int i = 1; i + 1 < c.frames; ++i)
-    for (int j = 0; j < c.rows; ++j) {
-      const double ref = c.col(i)[j];
+// Sets candidates without a similar one in the frame before or after to 0
+Cands remove_unreliable(Cands c) {
+  if (c.frames() < 1) return c;
+  Vec before(c.col(0), c.col(0) + c.rows(0)), now;   // as they were before any were set to 0
+  for (int i = 1; i + 1 < c.frames(); ++i) {
+    now.assign(c.col(i), c.col(i) + c.rows(i));
+    for (size_t j = 0; j < now.size(); ++j) {
+      const double ref = now[j];
       if (ref == 0) continue;
       double e1, e2;
-      select_best(ref, c.col(i + 1), c.rows, 1, &e1);
-      select_best(ref, c.col(i - 1), c.rows, 1, &e2);
-      if (std::fmin(e1, e2) > 0.05) out.f0[size_t(i) * c.rows + j] = out.score[size_t(i) * c.rows + j] = 0;
+      select_best(ref, c.col(i + 1), c.rows(i + 1), 1, &e1);
+      select_best(ref, before.data(), int(before.size()), 1, &e2);
+      if (std::fmin(e1, e2) > 0.05) c.f0[c.start[i] + j] = c.score[c.start[i] + j] = 0;
     }
-  return out;
+    before.swap(now);
+  }
+  return c;
 }
 
 struct Section { int st, ed; Vec f0; };  // 0-based inclusive frame range and its F0
@@ -395,7 +434,7 @@ Vec extend(double from, int origin, int last, int shift, const Cands& c, int& re
   Vec v;
   reached = origin;
   for (int i = origin, misses = 0; shift > 0 ? i <= last : i >= last; i += shift) {
-    const double f = select_best(from, c.col(i + shift), c.rows, 0.18);
+    const double f = select_best(from, c.col(i + shift), c.rows(i + shift), 0.18);
     v.push_back(f);
     if (f != 0) { from = f; misses = 0; reached = i + shift; }
     else if (++misses == 4) break;
@@ -405,8 +444,9 @@ Vec extend(double from, int origin, int last, int shift, const Cands& c, int& re
 
 double search_score(double f0, const Cands& c, int i) {
   double score = 0;
-  for (int j = 0; j < c.rows; ++j)
-    if (f0 == c.col(i)[j] && score < c.score[size_t(i) * c.rows + j]) score = c.score[size_t(i) * c.rows + j];
+  const double *f = c.col(i), *s = &c.score[c.start[i]];
+  for (int j = 0; j < c.rows(i); ++j)
+    if (f0 == f[j] && score < s[j]) score = s[j];
   return score;
 }
 
@@ -452,12 +492,12 @@ Vec extend_and_merge(const Vec& f0, const Cands& c) {
 }
 
 Vec fix_contour(const Cands& c) {
-  const int n = c.frames;
+  const int n = c.frames();
   Vec base(n);
   for (int i = 0; i < n; ++i) {   // max() skips NaN and takes the first maximum
     int best = -1;
-    const double* s = &c.score[size_t(i) * c.rows];
-    for (int j = 0; j < c.rows; ++j)
+    const double* s = &c.score[c.start[i]];
+    for (int j = 0; j < c.rows(i); ++j)
       if (!std::isnan(s[j]) && (best < 0 || s[j] > s[best])) best = j;
     base[i] = c.col(i)[std::max(best, 0)];
   }
@@ -511,23 +551,22 @@ Vec smooth_contour(const Vec& f0) {
 }
 }  // namespace
 
-F0 harvest(const Vec& x, double fs, double f0_floor, double f0_ceil, double frame_period) {
+F0 harvest(const Signal& x, double fs, double f0_floor, double f0_ceil, double frame_period) {
   const double duration = x.size() / fs, floor_adj = f0_floor * 0.9, ceil_adj = f0_ceil * 1.1;
   const Vec t = colon(0, 0.001, duration);
   const int nch = int(std::ceil(std::log2(ceil_adj / floor_adj) * 40));
   Vec bounds(nch);
   for (int i = 0; i < nch; ++i) bounds[i] = floor_adj * std::pow(2.0, (i + 1) / 40.0);
 
-  Vec y = x;
+  Vec y;
   double actual_fs = fs;
   if (fs > 8000) {
     const int r = int(std::round(fs / 8000)), blocks = int(std::ceil(140.0 / r));
-    Vec padded(blocks * r, x.front());
-    padded.insert(padded.end(), x.begin(), x.end());
-    padded.insert(padded.end(), blocks * r, x.back());
-    const Vec d = decimate3(padded, r);
+    const Vec d = decimate3(x, r, blocks * r);
     y.assign(d.begin() + blocks, d.end() - blocks);
     actual_fs = fs / r;
+  } else {
+    y.assign(x.begin(), x.end());
   }
   remove_mean(y);
 
@@ -566,18 +605,20 @@ int nuttall_peak(int h) {
 }
 }
 
-F0 dio(const Vec& x, double fs, double f0_floor, double f0_ceil, double frame_period,
+F0 dio(const Signal& x, double fs, double f0_floor, double f0_ceil, double frame_period,
        double channels_in_octave, double target_fs, double allowed_range) {
   F0 out;
   out.t = colon(0, frame_period / 1000, x.size() / fs);
   const int frames = int(out.t.size());
   const int nch = int(std::ceil(std::log2(f0_ceil / f0_floor) * channels_in_octave));
-  Vec y = x;
+  Vec y;
   double afs = fs;
   if (fs >= target_fs) {
     const int r = int(std::round(fs / target_fs));
     y = decimate3(x, r);
     afs = fs / r;
+  } else {
+    y.assign(x.begin(), x.end());
   }
   remove_mean(y);
   const int len = int(y.size());
@@ -666,7 +707,7 @@ F0 dio(const Vec& x, double fs, double f0_floor, double f0_ceil, double frame_pe
 
 // ---- StoneMask -----------------------------------------------------------------------------
 
-Vec stonemask(const Vec& x, double fs, const Vec& t, const Vec& f0) {
+Vec stonemask(const Signal& x, double fs, const Vec& t, const Vec& f0) {
   Vec out = f0;
   Refiner r{x, fs, 0};
   auto weighted = [&](double f, int harmonics) {

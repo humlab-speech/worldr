@@ -11,12 +11,12 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // harvest_cpp
-Rcpp::List harvest_cpp(const std::vector<double>& x, double fs, double f0_floor, double f0_ceil, double frame_period);
+Rcpp::List harvest_cpp(const Rcpp::NumericVector& x, double fs, double f0_floor, double f0_ceil, double frame_period);
 RcppExport SEXP _worldr_harvest_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP f0_floorSEXP, SEXP f0_ceilSEXP, SEXP frame_periodSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< double >::type f0_floor(f0_floorSEXP);
     Rcpp::traits::input_parameter< double >::type f0_ceil(f0_ceilSEXP);
@@ -26,12 +26,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // dio_cpp
-Rcpp::List dio_cpp(const std::vector<double>& x, double fs, double f0_floor, double f0_ceil, double frame_period, double channels_in_octave, double target_fs, double allowed_range);
+Rcpp::List dio_cpp(const Rcpp::NumericVector& x, double fs, double f0_floor, double f0_ceil, double frame_period, double channels_in_octave, double target_fs, double allowed_range);
 RcppExport SEXP _worldr_dio_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP f0_floorSEXP, SEXP f0_ceilSEXP, SEXP frame_periodSEXP, SEXP channels_in_octaveSEXP, SEXP target_fsSEXP, SEXP allowed_rangeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< double >::type f0_floor(f0_floorSEXP);
     Rcpp::traits::input_parameter< double >::type f0_ceil(f0_ceilSEXP);
@@ -44,12 +44,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // stonemask_cpp
-std::vector<double> stonemask_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0);
+std::vector<double> stonemask_cpp(const Rcpp::NumericVector& x, double fs, const std::vector<double>& t, const std::vector<double>& f0);
 RcppExport SEXP _worldr_stonemask_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type t(tSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type f0(f0SEXP);
@@ -69,12 +69,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cheaptrick_cpp
-Rcpp::NumericMatrix cheaptrick_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1);
+Rcpp::NumericMatrix cheaptrick_cpp(const Rcpp::NumericVector& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1);
 RcppExport SEXP _worldr_cheaptrick_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP, SEXP vuvSEXP, SEXP fft_sizeSEXP, SEXP q1SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type t(tSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type f0(f0SEXP);
@@ -86,12 +86,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // envelope_power_cpp
-Rcpp::NumericVector envelope_power_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1);
+Rcpp::NumericVector envelope_power_cpp(const Rcpp::NumericVector& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1);
 RcppExport SEXP _worldr_envelope_power_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP, SEXP vuvSEXP, SEXP fft_sizeSEXP, SEXP q1SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type t(tSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type f0(f0SEXP);
@@ -103,12 +103,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // d4c_cpp
-Rcpp::List d4c_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, double threshold, int fft_size);
+Rcpp::List d4c_cpp(const Rcpp::NumericVector& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, double threshold, int fft_size);
 RcppExport SEXP _worldr_d4c_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP, SEXP vuvSEXP, SEXP thresholdSEXP, SEXP fft_sizeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type t(tSEXP);
     Rcpp::traits::input_parameter< const std::vector<double>& >::type f0(f0SEXP);

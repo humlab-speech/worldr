@@ -23,7 +23,7 @@
 "_PACKAGE"
 
 check_signal <- function(x, fs) {
-  if (!is.numeric(x) || !is.null(dim(x)) || length(x) < 2L || !all(is.finite(x)))
+  if (!is.numeric(x) || !is.null(dim(x)) || length(x) < 2L || !is.finite(min(x)) || !is.finite(max(x)))
     stop("`x` must be a numeric vector of finite samples (one channel).", call. = FALSE)
   if (!is.numeric(fs) || length(fs) != 1L || !is.finite(fs) || fs <= 0)
     stop("`fs` must be a single positive number.", call. = FALSE)

@@ -6,7 +6,7 @@ using cd = std::complex<double>;
 namespace {
 
 // Pitch-adaptive windowed segment without DC. blackman = false gives a Hann window. Returns the energy of the window.
-double windowed(const Vec& x, double fs, double f0, double t, double half_length, bool blackman, Vec& out) {
+double windowed(const Signal& x, double fs, double f0, double t, double half_length, bool blackman, Vec& out) {
   const int half = int(std::round(half_length * fs / f0)), len = 2 * half + 1, n = int(x.size());
   const double origin = std::round(t * fs + 0.001);
   Vec w(len);
@@ -85,7 +85,7 @@ struct Spectrum {    // work space for one FFT size; spectra hold bins 0..n/2
 
 int cheaptrick_fft_size(double fs) { return pow2_at_least(3 * fs / 71 + 1); }
 
-void cheaptrick(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
+void cheaptrick(const Signal& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
                 const std::function<double*(size_t)>& column) {
   Spectrum sp(fft_size);
   const double lowest = fs * 3.0 / (fft_size - 3.0);
@@ -123,7 +123,7 @@ void cheaptrick(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec&
 }
 
 namespace {
-bool love_train(const Vec& x, double fs, double f0, double t, double threshold, Spectrum& sp, Vec& wave) {
+bool love_train(const Signal& x, double fs, double f0, double t, double threshold, Spectrum& sp, Vec& wave) {
   if (f0 == 0) return false;
   const double df = fs / sp.n;
   const int b0 = int(std::ceil(100 / df)) + 1, b1 = int(std::ceil(4000 / df)) + 1, b2 = int(std::ceil(7900 / df)) + 1;
@@ -139,7 +139,7 @@ bool love_train(const Vec& x, double fs, double f0, double t, double threshold, 
 }
 }  // namespace
 
-Bands d4c_bands(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, double threshold) {
+Bands d4c_bands(const Signal& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, double threshold) {
   const double interval = 3000;
   const int bands = std::max(0, int(std::floor(std::min(15000.0, fs / 2 - interval) / interval)));
   Spectrum love(pow2_at_least(3 * fs / 40 + 1)), sp(pow2_at_least(4 * fs / 47 + 1));

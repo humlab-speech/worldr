@@ -19,6 +19,20 @@
 namespace world {
 using Vec = std::vector<double>;
 using CVec = std::vector<std::complex<double>>;
+// Samples that somebody else owns: recordings are long, so they are not copied
+class Signal {
+ public:
+  Signal(const double* x, size_t n) : x_(x), n_(n) {}
+  Signal(const Vec& v) : x_(v.data()), n_(v.size()) {}
+  const double& operator[](size_t i) const { return x_[i]; }
+  const double* data() const { return x_; }
+  const double* begin() const { return x_; }
+  const double* end() const { return x_ + n_; }
+  size_t size() const { return n_; }
+ private:
+  const double* x_;
+  size_t n_;
+};
 constexpr double kPi = 3.141592653589793;
 constexpr double kEps = 2.220446049250313e-16;
 
@@ -37,7 +51,7 @@ Vec colon(double start, double step, double stop);  // start:step:stop
 double rem(double x, double y);                     // MATLAB's rem(), snaps near-integer ratios to 0
 Vec hanning(int n);
 Vec nuttall(int n);
-Vec decimate3(const Vec& x, int r);                 // decimate(x, r, 3)
+Vec decimate3(const Signal& x, int r, int pad = 0); // decimate(x, r, 3), of x with `pad` more copies of its end values
 void remove_mean(Vec& x);
 // interp1(x, y, q, 'linear', 'extrap') for increasing x and increasing q
 Vec interp_sorted(const Vec& x, const Vec& y, const Vec& q);
@@ -92,18 +106,18 @@ class MatlabRng {
 };
 
 struct F0 { Vec t, f0, vuv; };
-F0 harvest(const Vec& x, double fs, double f0_floor, double f0_ceil, double frame_period);
-F0 dio(const Vec& x, double fs, double f0_floor, double f0_ceil, double frame_period,
+F0 harvest(const Signal& x, double fs, double f0_floor, double f0_ceil, double frame_period);
+F0 dio(const Signal& x, double fs, double f0_floor, double f0_ceil, double frame_period,
        double channels_in_octave, double target_fs, double allowed_range);
-Vec stonemask(const Vec& x, double fs, const Vec& t, const Vec& f0);
+Vec stonemask(const Signal& x, double fs, const Vec& t, const Vec& f0);
 
 // Column-major matrices with one column per frame
 int cheaptrick_fft_size(double fs);
 // column(i) says where the envelope of frame i goes; frames come in order
-void cheaptrick(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
+void cheaptrick(const Signal& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
                 const std::function<double*(size_t)>& column);
 struct Bands { int rows; Vec ap; std::vector<char> voiced; };
-Bands d4c_bands(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, double threshold);
+Bands d4c_bands(const Signal& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, double threshold);
 Vec d4c(const Bands& b, double fs, int fft_size);
 
 struct Seeds { int fft_size, noise_length, bands; Vec pulse, noise; };

@@ -83,24 +83,26 @@ void remove_mean(Vec& x) {
 }
 
 namespace {
-// Direct form II transposed, third order, a[0] == 1
-void filter3(const double* b, const double* a, const double* zi, Vec& x) {
-  double s0 = zi[0] * x[0], s1 = zi[1] * x[0], s2 = zi[2] * x[0];
-  for (double& v : x) {
-    const double in = v, out = b[0] * in + s0;
+// Direct form II transposed, third order, a[0] == 1. Starts in the steady state for its first input.
+struct Filter3 {
+  const double *b, *a;
+  double s0, s1, s2;
+  Filter3(const double* b_, const double* a_, const double* zi, double first)
+      : b(b_), a(a_), s0(zi[0] * first), s1(zi[1] * first), s2(zi[2] * first) {}
+  double operator()(double in) {
+    const double out = b[0] * in + s0;
     s0 = b[1] * in + s1 - a[1] * out;
     s1 = b[2] * in + s2 - a[2] * out;
     s2 = b[3] * in - a[3] * out;
-    v = out;
+    return out;
   }
-}
+};
 }
 
 // decimate(x, r, 3): cheby1(3, 0.05, 0.8 / r), filtfilt, then every r-th sample counted from the end
-Vec decimate3(const Vec& x, int r) {
-  if (r == 1) return x;
-  const int n = int(x.size()), edge = 9;
-  if (n <= edge) throw std::invalid_argument("signal too short to be downsampled");
+Vec decimate3(const Signal& x, int r, int pad) {
+  const int given = int(x.size()), n = given + 2 * pad, edge = 9;
+  if (r > 1 && n <= edge) throw std::invalid_argument("signal too short to be downsampled");
   const double mu = std::asinh(1 / std::sqrt(std::pow(10, 0.1 * 0.05) - 1)) / 3;
   const double warp = std::tan(kPi * 0.8 / r / 2);
   cd pole[3];
@@ -119,19 +121,39 @@ Vec decimate3(const Vec& x, int r) {
   const double z2 = b[3] - a[3], z1 = b[2] - a[2] + z2, z0 = 1 - b[0];
   const double zi[3] = {z0, z1, z2};
 
-  Vec y(n + 2 * edge);
-  for (int i = 0; i < edge; ++i) {
-    y[i] = 2 * x[0] - x[edge - i];
-    y[edge + n + i] = 2 * x[n - 1] - x[n - 2 - i];
+  auto sample = [&](int i) { return x[std::max(0, std::min(given - 1, i - pad))]; };
+  if (r == 1) {
+    Vec out(n);
+    for (int i = 0; i < n; ++i) out[i] = sample(i);
+    return out;
   }
-  std::copy(x.begin(), x.end(), y.begin() + edge);
-  for (int pass = 0; pass < 2; ++pass) {
-    filter3(b, a, zi, y);
-    std::reverse(y.begin(), y.end());
+  // filtfilt continues the signal by its point reflection at either end
+  auto extended = [&](int i) {
+    i -= edge;
+    return i < 0 ? 2 * sample(0) - sample(-i) : i >= n ? 2 * sample(n - 1) - sample(2 * n - 2 - i) : sample(i);
+  };
+  // The backward pass needs the output of the forward pass from its end. To avoid storing all of it, the first run
+  // stores the state of the filter at the start of each segment, and segments are filtered again when needed.
+  const int total = n + 2 * edge, segment = 4096, last = (total - 1) / segment;
+  std::vector<Filter3> state{Filter3(b, a, zi, extended(0))};
+  for (int s = 0; s < last; ++s) {
+    Filter3 f = state.back();
+    for (int i = s * segment; i < (s + 1) * segment; ++i) f(extended(i));
+    state.push_back(f);
   }
   const int nout = (n + r - 1) / r, first = r - (r * nout - n) - 1;
-  Vec out(nout);
-  for (int i = 0; i < nout; ++i) out[i] = y[edge + first + i * r];
+  Vec out(nout), y(segment);
+  Filter3 backward(b, a, zi, 0);
+  int next = nout - 1;
+  for (int s = last; s >= 0; --s) {
+    const int from = s * segment, count = std::min(segment, total - from);
+    for (int i = 0; i < count; ++i) y[i] = state[s](extended(from + i));
+    if (s == last) backward = Filter3(b, a, zi, y[count - 1]);
+    for (int i = count - 1; i >= 0; --i) {
+      const double v = backward(y[i]);
+      if (next >= 0 && from + i == edge + first + next * r) out[next--] = v;
+    }
+  }
   return out;
 }
 
