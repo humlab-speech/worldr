@@ -1,0 +1,27 @@
+Package: worldr
+Title: The 'WORLD' Vocoder with 'MATLAB'-Equivalent Output
+Version: 0.1.0
+Authors@R: c(
+    person("Fredrik", "Nylén", , "fredrik.nylen@umu.se", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0003-3373-0934")),
+    person("Masanori", "Morise", role = c("ctb", "cph"),
+           comment = "Author of the MATLAB implementation of WORLD that this package ports"),
+    person("Martin", "Reinecke", role = c("ctb"), comment = "pocketfft C++ header"),
+    person("Peter", "Bell", role = c("ctb", "cph"), comment = "pocketfft C++ header"),
+    person("Max-Planck-Society", role = "cph", comment = "pocketfft C++ header"))
+Description: A C++ port of the 'MATLAB' version (0.2.3) of the 'WORLD' speech
+    analysis, modification and synthesis system. Provides F0 estimation with
+    Harvest and DIO, F0 refinement with StoneMask, spectral envelopes with
+    CheapTrick, aperiodicity with D4C, and waveform synthesis. The output is
+    tested for equality with the 'MATLAB' code.
+License: GPL (>= 3)
+Copyright: See the file inst/COPYRIGHTS
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: Rcpp, Rdpack
+LinkingTo: Rcpp
+RdMacros: Rdpack
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1

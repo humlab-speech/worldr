@@ -1,0 +1,5 @@
+^tools$
+^QUIRKS\.md$
+^\.gitignore$
+^worldr\.Rcheck$
+^worldr_.*\.tar\.gz$

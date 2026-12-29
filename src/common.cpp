@@ -1,0 +1,147 @@
+#include "world.h"
+#include "pocketfft_hdronly.h"
+
+namespace world {
+using cd = std::complex<double>;
+
+void rfft_many(const double* in, cd* out, int n, int count) {
+  const pocketfft::shape_t shape{size_t(count), size_t(n)};
+  const pocketfft::stride_t si{ptrdiff_t(n * sizeof(double)), sizeof(double)};
+  const pocketfft::stride_t so{ptrdiff_t((n / 2 + 1) * sizeof(cd)), sizeof(cd)};
+  pocketfft::r2c(shape, si, so, size_t(1), true, in, out, 1.0);
+}
+
+void irfft_many(const cd* in, double* out, int n, int count) {
+  const pocketfft::shape_t shape{size_t(count), size_t(n)};
+  const pocketfft::stride_t si{ptrdiff_t((n / 2 + 1) * sizeof(cd)), sizeof(cd)};
+  const pocketfft::stride_t so{ptrdiff_t(n * sizeof(double)), sizeof(double)};
+  pocketfft::c2r(shape, si, so, size_t(1), false, in, out, 1.0 / n);
+}
+
+void rfft(const double* x, double* scratch, int len, int n, cd* out) {
+  len = std::min(len, n);
+  std::copy(x, x + len, scratch);
+  std::fill(scratch + len, scratch + n, 0.0);
+  rfft_many(scratch, out, n, 1);
+}
+
+CVec rfft(const Vec& x, int n) {
+  Vec p(n);
+  CVec out(n / 2 + 1);
+  rfft(x.data(), p.data(), int(x.size()), n, out.data());
+  return out;
+}
+
+Vec irfft(const CVec& half, int n) {
+  Vec out(n);
+  irfft_many(half.data(), out.data(), n, 1);
+  return out;
+}
+
+// Values and count exactly as MATLAB's colon operator: built from both ends towards the middle
+Vec colon(double start, double step, double stop) {
+  const double tol = 2 * kEps * std::max(std::abs(start), std::abs(stop));
+  long n = std::lround((stop - start) / step);
+  if (start + n * step - stop > tol) --n;
+  if (n < 0) return Vec();
+  double last = start + n * step;
+  if (last - stop > -tol) last = stop;
+  Vec v(n + 1);
+  for (long k = 0; k <= n / 2; ++k) {
+    v[k] = start + k * step;
+    v[n - k] = last - k * step;
+  }
+  if (n % 2 == 0) v[n / 2] = (start + last) / 2;
+  return v;
+}
+
+double rem(double x, double y) {
+  const double q = std::abs(x / y);
+  return std::abs(q - std::floor(q + 0.5)) > kEps * q ? std::fmod(x, y) : 0.0;
+}
+
+Vec hanning(int n) {
+  Vec w(n);
+  for (int k = 0; k < (n + 1) / 2; ++k) w[k] = w[n - 1 - k] = 0.5 * (1 - std::cos(2 * kPi * (k + 1) / (n + 1)));
+  return w;
+}
+
+Vec nuttall(int n) {
+  Vec w(n);
+  for (int k = 0; k < n; ++k) {
+    const double t = k * 2.0 * kPi / (n - 1);
+    w[k] = 0.355768 - 0.487396 * std::cos(t) + 0.144232 * std::cos(2 * t) - 0.012604 * std::cos(3 * t);
+  }
+  return w;
+}
+
+void remove_mean(Vec& x) {
+  double m = 0;
+  for (double v : x) m += v;
+  m /= x.size();
+  for (double& v : x) v -= m;
+}
+
+namespace {
+// Direct form II transposed, third order, a[0] == 1
+void filter3(const double* b, const double* a, const double* zi, Vec& x) {
+  double s0 = zi[0] * x[0], s1 = zi[1] * x[0], s2 = zi[2] * x[0];
+  for (double& v : x) {
+    const double in = v, out = b[0] * in + s0;
+    s0 = b[1] * in + s1 - a[1] * out;
+    s1 = b[2] * in + s2 - a[2] * out;
+    s2 = b[3] * in - a[3] * out;
+    v = out;
+  }
+}
+}
+
+// decimate(x, r, 3): cheby1(3, 0.05, 0.8 / r), filtfilt, then every r-th sample counted from the end
+Vec decimate3(const Vec& x, int r) {
+  if (r == 1) return x;
+  const int n = int(x.size()), edge = 9;
+  if (n <= edge) throw std::invalid_argument("signal too short to be downsampled");
+  const double mu = std::asinh(1 / std::sqrt(std::pow(10, 0.1 * 0.05) - 1)) / 3;
+  const double warp = std::tan(kPi * 0.8 / r / 2);
+  cd pole[3];
+  cd gain = 1.0 / 8;
+  for (int k = 0; k < 3; ++k) {
+    const double th = kPi * (2 * k + 1) / 6;
+    const cd p = cd(-std::sinh(mu) * std::sin(th), std::cosh(mu) * std::cos(th)) * warp;
+    pole[k] = (1.0 + p) / (1.0 - p);
+    gain *= -2.0 * p / (1.0 - p);                    // 1 - pole, without cancellation
+  }
+  const double a[4] = {1, -(pole[0] + pole[1] + pole[2]).real(),
+                       (pole[0] * pole[1] + pole[0] * pole[2] + pole[1] * pole[2]).real(),
+                       -(pole[0] * pole[1] * pole[2]).real()};
+  const double k = gain.real(), b[4] = {k, 3 * k, 3 * k, k};
+  // steady state of the filter for a unit step (gain 1 at DC)
+  const double z2 = b[3] - a[3], z1 = b[2] - a[2] + z2, z0 = 1 - b[0];
+  const double zi[3] = {z0, z1, z2};
+
+  Vec y(n + 2 * edge);
+  for (int i = 0; i < edge; ++i) {
+    y[i] = 2 * x[0] - x[edge - i];
+    y[edge + n + i] = 2 * x[n - 1] - x[n - 2 - i];
+  }
+  std::copy(x.begin(), x.end(), y.begin() + edge);
+  for (int pass = 0; pass < 2; ++pass) {
+    filter3(b, a, zi, y);
+    std::reverse(y.begin(), y.end());
+  }
+  const int nout = (n + r - 1) / r, first = r - (r * nout - n) - 1;
+  Vec out(nout);
+  for (int i = 0; i < nout; ++i) out[i] = y[edge + first + i * r];
+  return out;
+}
+
+Vec interp_sorted(const Vec& x, const Vec& y, const Vec& q) {
+  Vec out(q.size());
+  size_t i = 0;
+  for (size_t j = 0; j < q.size(); ++j) {
+    while (i + 2 < x.size() && x[i + 1] <= q[j]) ++i;
+    out[j] = lerp(x[i], x[i + 1], y[i], y[i + 1], q[j]);
+  }
+  return out;
+}
+}
