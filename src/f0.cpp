@@ -492,10 +492,9 @@ Vec smooth_contour(const Vec& f0) {
   Vec padded(n + 2, 0.0), out = f0;   // the original pads too, so its first and last frame do count
   std::copy(f0.begin(), f0.end(), padded.begin() + 1);
   for (const auto& s : sections(padded)) {
-    const int len = int(s.f0.size());
-    Vec v(len + 2 * pad, s.f0.front());
-    std::copy(s.f0.begin(), s.f0.end(), v.begin() + pad);
-    std::fill(v.begin() + pad + len, v.end(), s.f0.back());
+    Vec v(pad, s.f0.front());
+    v.insert(v.end(), s.f0.begin(), s.f0.end());
+    v.insert(v.end(), pad, s.f0.back());
     for (int pass = 0; pass < 2; ++pass) {
       double z0 = 0, z1 = 0;
       for (double& x : v) {
@@ -506,7 +505,7 @@ Vec smooth_contour(const Vec& f0) {
       }
       std::reverse(v.begin(), v.end());
     }
-    std::copy(v.begin() + pad, v.begin() + pad + len, out.begin() + s.st - 1);
+    std::copy(v.begin() + pad, v.end() - pad, out.begin() + s.st - 1);
   }
   return out;
 }
