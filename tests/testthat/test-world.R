@@ -51,6 +51,17 @@ test_that("the building blocks equal MATLAB", {
     expect_parity(worldr:::decimate_cpp(x, r), p[[paste0("decimate", r)]], abs = 1e-10 * max(abs(x)))
 })
 
+test_that("envelope_power() sums the envelope of cheaptrick()", {
+  m <- fixture("addf8")
+  for (x in list(m$x, numeric(8000), c(numeric(4000), m$x))) {
+    f0 <- harvest(x, 8000)
+    s <- cheaptrick(x, 8000, f0)$spectrogram
+    expect_equal(envelope_power(x, 8000, f0), colSums(s) / max(s), tolerance = 1e-13)
+    s <- cheaptrick(x, 8000, f0, q1 = -0.09, fft_size = 1024)$spectrogram
+    expect_equal(envelope_power(x, 8000, f0, q1 = -0.09, fft_size = 1024), colSums(s) / max(s), tolerance = 1e-13)
+  }
+})
+
 test_that("silent, short and invalid input is handled", {
   f0 <- harvest(numeric(8000), 8000)
   expect_true(all(f0$f0 == 0))

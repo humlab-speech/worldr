@@ -85,6 +85,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// envelope_power_cpp
+Rcpp::NumericVector envelope_power_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1);
+RcppExport SEXP _worldr_envelope_power_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP, SEXP vuvSEXP, SEXP fft_sizeSEXP, SEXP q1SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type fs(fsSEXP);
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type t(tSEXP);
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type f0(f0SEXP);
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type vuv(vuvSEXP);
+    Rcpp::traits::input_parameter< int >::type fft_size(fft_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type q1(q1SEXP);
+    rcpp_result_gen = Rcpp::wrap(envelope_power_cpp(x, fs, t, f0, vuv, fft_size, q1));
+    return rcpp_result_gen;
+END_RCPP
+}
 // d4c_cpp
 Rcpp::List d4c_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t, const std::vector<double>& f0, const std::vector<double>& vuv, double threshold, int fft_size);
 RcppExport SEXP _worldr_d4c_cpp(SEXP xSEXP, SEXP fsSEXP, SEXP tSEXP, SEXP f0SEXP, SEXP vuvSEXP, SEXP thresholdSEXP, SEXP fft_sizeSEXP) {
@@ -181,6 +198,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_worldr_stonemask_cpp", (DL_FUNC) &_worldr_stonemask_cpp, 4},
     {"_worldr_fft_size_cpp", (DL_FUNC) &_worldr_fft_size_cpp, 1},
     {"_worldr_cheaptrick_cpp", (DL_FUNC) &_worldr_cheaptrick_cpp, 7},
+    {"_worldr_envelope_power_cpp", (DL_FUNC) &_worldr_envelope_power_cpp, 7},
     {"_worldr_d4c_cpp", (DL_FUNC) &_worldr_d4c_cpp, 7},
     {"_worldr_synthesis_cpp", (DL_FUNC) &_worldr_synthesis_cpp, 6},
     {"_worldr_seeds_cpp", (DL_FUNC) &_worldr_seeds_cpp, 3},

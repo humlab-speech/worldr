@@ -35,7 +35,25 @@ int fft_size_cpp(double fs) { return cheaptrick_fft_size(fs); }
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cheaptrick_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t,
                                    const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1) {
-  return matrix(cheaptrick(x, fs, t, f0, vuv, fft_size, q1), fft_size / 2 + 1);
+  Rcpp::NumericMatrix out(Rcpp::no_init(fft_size / 2 + 1, t.size()));
+  cheaptrick(x, fs, t, f0, vuv, fft_size, q1, [&](size_t i) { return &out(0, i); });
+  return out;
+}
+
+// Sum over frequency of each frame, relative to the largest value of all: colSums(s / max(s)) without storing s
+// [[Rcpp::export]]
+Rcpp::NumericVector envelope_power_cpp(const std::vector<double>& x, double fs, const std::vector<double>& t,
+                                       const std::vector<double>& f0, const std::vector<double>& vuv, int fft_size, double q1) {
+  Vec frame(fft_size / 2 + 1);
+  Rcpp::NumericVector sum(t.size());
+  double top = 0;
+  auto add = [&](size_t i) { for (double v : frame) { sum[i] += v; top = std::max(top, v); } };
+  cheaptrick(x, fs, t, f0, vuv, fft_size, q1, [&](size_t i) {
+    if (i) add(i - 1);
+    return frame.data();
+  });
+  if (t.size()) add(t.size() - 1);
+  return sum / top;
 }
 
 // [[Rcpp::export]]

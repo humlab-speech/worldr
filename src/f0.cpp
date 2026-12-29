@@ -7,26 +7,32 @@ namespace {
 
 struct Events { Vec at, f0; };  // interval centres (s) and interval-based F0
 
-// Positive-to-negative crossings of sign * x (order 0) or of its first difference (order 1)
-void crossings(const double* x, int n, double sign, int order, double fs, Events& e) {
-  e.at.clear();
-  e.f0.clear();
-  double prev = 0;
-  bool any = false;
-  const int len = n - order;
-  double v = len > 0 ? sign * (order ? x[1] - x[0] : x[0]) : 0;
-  for (int i = 0; i + 1 < len; ++i) {
-    const double w = sign * (order ? x[i + 2] - x[i + 1] : x[i + 1]);
-    if (v > 0 && w < 0) {
-      const double at = (i + 1) - v / (w - v);
-      if (any) {
-        e.at.push_back((prev + at) / 2 / fs);
-        e.f0.push_back(fs / (at - prev));
-      }
-      prev = at;
-      any = true;
+// Zero crossings of x (falling: e[0], rising: e[1]) and of its first difference (peaks: e[2], dips: e[3]), in one pass
+void crossings(const double* x, int n, double fs, Events* e) {
+  double prev[4] = {};
+  bool any[4] = {};
+  for (int k = 0; k < 4; ++k) {
+    e[k].at.clear();
+    e[k].f0.clear();
+  }
+  auto event = [&](int k, int i, double v, double w) {
+    if (!(v > 0 && w < 0) && !(v < 0 && w > 0)) return;
+    k += v < 0;
+    const double at = (i + 1) - v / (w - v);
+    if (any[k]) {
+      e[k].at.push_back((prev[k] + at) / 2 / fs);
+      e[k].f0.push_back(fs / (at - prev[k]));
     }
-    v = w;
+    prev[k] = at;
+    any[k] = true;
+  };
+  double d = n > 1 ? x[1] - x[0] : 0;
+  for (int i = 0; i + 1 < n; ++i) {
+    if ((x[i] > 0) != (x[i + 1] > 0)) event(0, i, x[i], x[i + 1]);
+    if (i + 2 == n) break;
+    const double next = x[i + 2] - x[i + 1];
+    if ((d > 0) != (next > 0)) event(2, i, d, next);
+    d = next;
   }
 }
 
@@ -35,10 +41,7 @@ struct Contours {
   Events e[4];
   Vec f0[4];
   bool compute(const double* x, int n, double fs, const Vec& t) {
-    crossings(x, n, 1, 0, fs, e[0]);
-    crossings(x, n, -1, 0, fs, e[1]);
-    crossings(x, n, 1, 1, fs, e[2]);
-    crossings(x, n, -1, 1, fs, e[3]);
+    crossings(x, n, fs, e);
     for (auto& k : e) if (k.at.size() < 3) return false;
     for (int k = 0; k < 4; ++k) f0[k] = interp_sorted(e[k].at, e[k].f0, t);
     return true;
@@ -207,6 +210,131 @@ std::vector<Vec> raw_candidates(const Vec& y, double fs, const Vec& bounds, cons
   return found;
 }
 
+// Refiner for one F0 at up to 7 frame times. The rotators of the spectral bins are the same for all of them, so they
+// are computed once, and the windows of all frames advance together.
+struct SharedRefiner {
+  static const int kMost = 7;
+  Refiner r;
+  int half = 0, len = 0, harmonics = 0, stride = 0;
+  double f0 = 0;
+  int bins[6];
+  Vec cosine, sine, window;   // harmonics x len, harmonics x len, frames x len
+
+  void prepare(double f) {
+    f0 = f;
+    half = int(std::ceil(3 * r.fs / f0 / 2));
+    len = 2 * half + 1;
+    r.n = pow2_at_least(len) * 2;
+    harmonics = int(std::min(std::floor(r.fs / 2 / f0), 6.0));
+    stride = (len + 3) / 4 * 4;
+    cosine.resize(size_t(6) * stride);
+    sine.resize(cosine.size());
+    window.resize(size_t(kMost) * stride);
+    for (int h = 0; h < harmonics; ++h) {
+      bins[h] = int(std::round(f0 * r.n / r.fs * (h + 1)));
+      const double turn = 2 * kPi * bins[h] / r.n, c4 = std::cos(turn * 4), s4 = std::sin(turn * 4);
+      double c[4], s[4], *pc = &cosine[size_t(h) * stride], *ps = &sine[size_t(h) * stride];
+      for (int j = 0; j < 4; ++j) {
+        c[j] = std::cos(turn * j);
+        s[j] = std::sin(turn * j);
+      }
+      for (int i = 0; i < stride; i += 4)
+        for (int j = 0; j < 4; ++j) {
+          pc[i + j] = c[j];
+          ps[i + j] = s[j];
+          const double next = c[j] * c4 - s[j] * s4;
+          s[j] = c[j] * s4 + s[j] * c4;
+          c[j] = next;
+        }
+    }
+  }
+
+  // Refined F0 and score at the times t[0..count-1]
+  void run(const double* t, int count, double* refined, double* score) {
+    const double fs = r.fs, span = len / fs, step = 2 * kPi / fs / span;
+    double re[kMost] = {}, im[kMost] = {}, first[kMost];
+    bool plain[kMost];
+    for (int s = 0; s < count; ++s) {
+      first[s] = std::round((t[s] + (0 - half) / fs) * fs + r.tie);
+      // consecutive sample positions, unless rounding is near a tie
+      const double u = t[s] * fs + r.tie;
+      plain[s] = std::abs(u - std::floor(u) - 0.5) > 1e-6;
+      const double start = 2 * kPi * ((first[s] - 1) / fs - t[s]) / span;
+      re[s] = std::cos(start);
+      im[s] = std::sin(start);
+    }
+    const double br = std::cos(step), bi = std::sin(step);
+    double* w = window.data();
+    for (int i = 0; i < len; ++i)
+      for (int s = 0; s < kMost; ++s) {
+        w[size_t(s) * stride + i] = re[s];
+        const double next = re[s] * br - im[s] * bi;
+        im[s] = re[s] * bi + im[s] * br;
+        re[s] = next;
+      }
+    for (int s = 0; s < count; ++s) {
+      if (plain[s]) apply(int(first[s]) - 1, &w[size_t(s) * stride]);
+      else r.frame(t[s], f0);
+      double num = 0, den = 0, var = 0;
+      for (int h = 0; h < harmonics; ++h) {
+        double amp, freq;
+        bin(h, amp, freq);
+        num += amp * freq;
+        den += amp * (h + 1);
+        var += std::abs((freq / (h + 1) - f0) / f0);
+      }
+      refined[s] = num / den;
+      score[s] = 1 / (0.000000000001 + var / harmonics);
+    }
+  }
+
+  // Signal from sample `from` times the window with cosine c, and times the derivative of the window
+  void apply(int from, const double* c) {
+    r.w.resize(len + 2);
+    r.main.resize(len);
+    r.diff.resize(len);
+    double *w = r.w.data(), *m = r.main.data(), *d = r.diff.data();
+    w[0] = w[len + 1] = 0;
+    for (int i = 0; i < len; ++i) w[i + 1] = 0.42 + 0.5 * c[i] + 0.08 * (2 * c[i] * c[i] - 1);
+    const int last = int(r.x.size());
+    const double* x = r.x.data() + from;
+    if (from < 0 || from + len > last) {
+      r.idx.resize(len);
+      for (int i = 0; i < len; ++i) r.idx[i] = r.x[clamp_index(from + i, last)];
+      x = r.idx.data();
+    }
+    for (int i = 0; i < len; ++i) {
+      m[i] = x[i] * w[i + 1];
+      d[i] = x[i] * (-((w[i + 1] - w[i]) + (w[i + 2] - w[i + 1])) / 2);
+    }
+  }
+
+  // As Refiner::bin(), with the stored rotators
+  void bin(int h, double& amplitude, double& frequency) const {
+    const double *a = r.main.data(), *b = r.diff.data(), *c = &cosine[size_t(h) * stride], *s = &sine[size_t(h) * stride];
+    double mr[4] = {}, mi[4] = {}, dr[4] = {}, di[4] = {};
+    int i = 0;
+    for (; i + 4 <= len; i += 4)
+      for (int j = 0; j < 4; ++j) {
+        mr[j] += a[i + j] * c[i + j];
+        mi[j] -= a[i + j] * s[i + j];
+        dr[j] += b[i + j] * c[i + j];
+        di[j] -= b[i + j] * s[i + j];
+      }
+    for (int j = 0; i < len; ++i, ++j) {
+      mr[j] += a[i] * c[i];
+      mi[j] -= a[i] * s[i];
+      dr[j] += b[i] * c[i];
+      di[j] -= b[i] * s[i];
+    }
+    const double re = mr[0] + mr[1] + mr[2] + mr[3], im = mi[0] + mi[1] + mi[2] + mi[3];
+    const double dre = dr[0] + dr[1] + dr[2] + dr[3], dim = di[0] + di[1] + di[2] + di[3];
+    const double power = re * re + im * im;
+    amplitude = std::sqrt(power);
+    frequency = double(bins[h]) / r.n * r.fs + (re * dim - im * dre) / power * r.fs / 2 / kPi;
+  }
+};
+
 // Candidates of the 3 frames on either side are added to each frame, then refined and scored
 Cands refine(const Vec& y, double fs, const Vec& t, const std::vector<Vec>& found, double f0_floor,
              double f0_ceil) {
@@ -216,30 +344,21 @@ Cands refine(const Vec& y, double fs, const Vec& t, const std::vector<Vec>& foun
   Cands c{std::max(1, 7 * most), frames, {}, {}};
   c.f0.assign(size_t(c.rows) * frames, 0.0);
   c.score.assign(c.f0.size(), 0.0);
-  Refiner r{y, fs, 0.001};
-  for (int i = 0; i < frames; ++i)
-    for (int s = 0; s < 7; ++s) {
-      const int from = i + s - 3;
-      if (from < 0 || from >= frames) continue;
-      for (size_t j = 0; j < found[from].size(); ++j) {
-        const double f0 = found[from][j];
-        r.frame(t[i], f0);
-        const int harmonics = int(std::min(std::floor(fs / 2 / f0), 6.0));
-        double num = 0, den = 0, var = 0;
-        for (int k = 1; k <= harmonics; ++k) {
-          double amp, freq;
-          r.bin(int(std::round(f0 * r.n / fs * k)), amp, freq);
-          num += amp * freq;
-          den += amp * k;
-          var += std::abs((freq / k - f0) / f0);
-        }
-        double refined = num / den, score = 1 / (0.000000000001 + var / harmonics);
-        if (refined < f0_floor || refined > f0_ceil || score < 2.5) refined = score = 0;
-        const size_t at = size_t(i) * c.rows + s * most + j;
-        c.f0[at] = refined;
-        c.score[at] = score;
+  SharedRefiner r{Refiner{y, fs, 0.001}};
+  for (int from = 0; from < frames; ++from) {
+    const int a = std::max(0, from - 3), count = std::min(frames - 1, from + 3) - a + 1;
+    for (size_t j = 0; j < found[from].size(); ++j) {
+      double refined[7], score[7];
+      r.prepare(found[from][j]);
+      r.run(&t[a], count, refined, score);
+      for (int k = 0; k < count; ++k) {
+        if (refined[k] < f0_floor || refined[k] > f0_ceil || score[k] < 2.5) refined[k] = score[k] = 0;
+        const size_t at = size_t(a + k) * c.rows + (from - (a + k) + 3) * most + j;
+        c.f0[at] = refined[k];
+        c.score[at] = score[k];
       }
     }
+  }
   return c;
 }
 

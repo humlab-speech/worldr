@@ -21,6 +21,10 @@ cheaptrick_cpp <- function(x, fs, t, f0, vuv, fft_size, q1) {
     .Call(`_worldr_cheaptrick_cpp`, x, fs, t, f0, vuv, fft_size, q1)
 }
 
+envelope_power_cpp <- function(x, fs, t, f0, vuv, fft_size, q1) {
+    .Call(`_worldr_envelope_power_cpp`, x, fs, t, f0, vuv, fft_size, q1)
+}
+
 d4c_cpp <- function(x, fs, t, f0, vuv, threshold, fft_size) {
     .Call(`_worldr_d4c_cpp`, x, fs, t, f0, vuv, threshold, fft_size)
 }

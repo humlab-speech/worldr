@@ -177,6 +177,36 @@ cheaptrick <- function(x, fs, source, q1 = -0.15, fft_size = NULL) {
   list(temporal_positions = source$temporal_positions, spectrogram = s, fs = fs)
 }
 
+#' Intensity contour from the spectral envelope
+#'
+#' Gives the power of each frame, summed over all frequencies of the
+#' [cheaptrick()] envelope and divided by the largest value that the envelope
+#' has anywhere in the recording. Use it when you need only the intensity: the
+#' envelope of each frame is discarded at once, so long recordings need little
+#' memory.
+#'
+#' @inheritParams cheaptrick
+#'
+#' @returns A numeric vector with one value for each frame of `source`. It
+#'   equals `colSums(s) / max(s)`, where `s` is the `spectrogram` from
+#'   [cheaptrick()] with the same arguments. Take `10 * log10()` of it for dB.
+#' @seealso [cheaptrick()] for the envelope itself.
+#' @examples
+#' fs <- 16000
+#' t <- seq(0, 0.3, by = 1 / fs)
+#' x <- t * rowSums(sapply(1:10, function(h) sin(2 * pi * 120 * h * t) / h))
+#' f0 <- harvest(x, fs)
+#' p <- envelope_power(x, fs, f0)
+#' plot(f0$temporal_positions, 10 * log10(p), type = "l", xlab = "Time (s)", ylab = "Power (dB)")
+#' @export
+envelope_power <- function(x, fs, source, q1 = -0.15, fft_size = NULL) {
+  check_signal(x, fs)
+  check_f0(source)
+  check_number(q1 = q1, min = -Inf)
+  envelope_power_cpp(x, fs, source$temporal_positions, source$f0, as.numeric(source$vuv),
+                     check_fft_size(fft_size, fs), q1)
+}
+
 #' Aperiodicity estimation with D4C
 #'
 #' `d4c()` estimates the aperiodicity of each frame with D4C

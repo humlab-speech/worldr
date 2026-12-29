@@ -14,8 +14,8 @@ Seconds for 59.5 s of speech at 8 kHz on an Apple silicon Mac:
 
 | | MATLAB | worldr |
 |---|---|---|
-| Harvest | 16.6 | 2.4 |
-| CheapTrick | 0.95 | 0.23 |
+| Harvest | 16.6 | 1.3 |
+| CheapTrick | 0.95 | 0.15 |
 | D4C | 0.16 | 0.04 |
 | Synthesis | 1.42 | 0.31 |
 

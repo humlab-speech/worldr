@@ -5,13 +5,13 @@ namespace world {
 using cd = std::complex<double>;
 namespace {
 
-// Pitch-adaptive windowed segment without DC. blackman = false gives a Hann window.
-void windowed(const Vec& x, double fs, double f0, double t, double half_length, bool blackman, Vec& out) {
+// Pitch-adaptive windowed segment without DC. blackman = false gives a Hann window. Returns the energy of the window.
+double windowed(const Vec& x, double fs, double f0, double t, double half_length, bool blackman, Vec& out) {
   const int half = int(std::round(half_length * fs / f0)), len = 2 * half + 1, n = int(x.size());
   const double origin = std::round(t * fs + 0.001);
   Vec w(len);
   out.resize(len);
-  double sw = 0, sx = 0;
+  double sw = 0, sx = 0, energy = 0;
   for (int i = 0; i <= half; ++i) {   // even window
     const double c = std::cos(kPi * ((i - half) / fs / half_length) * f0);
     w[i] = w[len - 1 - i] = blackman ? 0.08 * (2 * c * c - 1) + 0.5 * c + 0.42 : 0.5 * c + 0.5;
@@ -20,20 +20,11 @@ void windowed(const Vec& x, double fs, double f0, double t, double half_length, 
     out[i] = x[clamp_index(origin + i - half, n)] * w[i];
     sw += w[i];
     sx += out[i];
+    energy += w[i] * w[i];
   }
   const double r = (sx / len) / (sw / len);
   for (int i = 0; i < len; ++i) out[i] -= w[i] * r;
-}
-
-// The original window is normalised to unit energy in CheapTrick only
-double hann_energy(double fs, double f0) {
-  const int half = int(std::round(1.5 * fs / f0));
-  double s = 0;
-  for (int i = -half; i <= half; ++i) {
-    const double w = 0.5 * std::cos(kPi * (i / fs / 1.5) * f0) + 0.5;
-    s += w * w;
-  }
-  return s;
+  return energy;
 }
 
 struct Spectrum {    // work space for one FFT size; spectra hold bins 0..n/2
@@ -68,15 +59,18 @@ struct Spectrum {    // work space for one FFT size; spectra hold bins 0..n/2
   // Moving average of width `width` (Hz) over the periodic spectrum, by differences of its running sum
   void smooth(const Vec& p, double fs, double width, Vec& out) {
     const double df = fs / n;
-    double total = 0;
-    for (int k = 0; k < 2 * n; ++k) {
-      const int m = k % n;
-      total += p[m <= n / 2 ? m : n - m] * df;
-      cum[k] = total;
-    }
     const double x0 = -fs + df / 2, x1 = double(2 * n - 1) / n * fs - fs + df / 2;
+    auto place = [&](double q) { return (std::max(x0, std::min(x1, q)) - x0) / df; };
+    // only the part of the running sum that is read
+    const int last = std::min(2 * n - 1, int(place(fs / 2 + width)) + 2);
+    double total = 0;
+    for (int k = 0, m = 0, by = 1; k <= last; ++k, m += by) {
+      if (m == n / 2) by = -1;
+      if (m == 0) by = 1;
+      cum[k] = total += p[m] * df;
+    }
     auto at = [&](double q) {
-      const double pos = (std::max(x0, std::min(x1, q)) - x0) / df, base = std::floor(pos);
+      const double pos = place(q), base = std::floor(pos);
       const int i = int(base);
       return cum[i] + (i + 1 < 2 * n ? cum[i + 1] - cum[i] : 0.0) * (pos - base);
     };
@@ -91,17 +85,18 @@ struct Spectrum {    // work space for one FFT size; spectra hold bins 0..n/2
 
 int cheaptrick_fft_size(double fs) { return pow2_at_least(3 * fs / 71 + 1); }
 
-Vec cheaptrick(const Vec& x, double fs, const Vec& t, Vec f0, const Vec& vuv, int fft_size, double q1) {
+void cheaptrick(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
+                const std::function<double*(size_t)>& column) {
   Spectrum sp(fft_size);
   const double lowest = fs * 3.0 / (fft_size - 3.0);
   MatlabRng rng(0);
-  Vec out(size_t(sp.bins) * t.size()), wave, p, sm;
+  Vec wave, p, sm, lifter(sp.bins), recovery(sp.bins);
   CVec cep(sp.bins);
+  double lifted = 0;   // the F0 that `lifter` and `recovery` are for; unvoiced frames share theirs
   for (size_t i = 0; i < t.size(); ++i) {
     double f = !vuv.empty() && vuv[i] == 0 ? 500 : f0[i];
     if (!(f >= lowest)) f = 500;
-    windowed(x, fs, f, t[i], 1.5, false, wave);
-    const double energy = hann_energy(fs, f);
+    const double energy = windowed(x, fs, f, t[i], 1.5, false, wave);
     sp.power(wave, p);
     for (double& v : p) v /= energy;
     sp.dc_correct(p, fs, f);
@@ -113,16 +108,18 @@ Vec cheaptrick(const Vec& x, double fs, const Vec& t, Vec f0, const Vec& vuv, in
       if (k > 0 && k < fft_size / 2) sp.pad[fft_size - k] = v;
     }
     rfft_many(sp.pad.data(), cep.data(), fft_size, 1);
-    for (int k = 0; k < sp.bins; ++k) {
-      const double q = k / fs, a = kPi * f * q;
-      const double lifter = k ? std::sin(a) / a : 1.0;
-      cep[k] = cep[k].real() * lifter * ((1 - 2 * q1) + 2 * q1 * std::cos(2 * kPi * q * f));
-    }
+    if (f != lifted)
+      for (int k = 0; k < sp.bins; ++k) {
+        const double q = k / fs, a = kPi * f * q;
+        lifter[k] = k ? std::sin(a) / a : 1.0;
+        recovery[k] = (1 - 2 * q1) + 2 * q1 * std::cos(2 * kPi * q * f);
+      }
+    lifted = f;
+    for (int k = 0; k < sp.bins; ++k) cep[k] = cep[k].real() * lifter[k] * recovery[k];
     irfft_many(cep.data(), sp.pad.data(), fft_size, 1);
-    double* col = &out[i * sp.bins];
+    double* col = column(i);
     for (int k = 0; k < sp.bins; ++k) col[k] = std::exp(sp.pad[k]);
   }
-  return out;
 }
 
 namespace {

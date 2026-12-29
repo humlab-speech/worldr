@@ -5,12 +5,13 @@
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
-#pragma GCC optimize("fp-contract=off")
+#pragma GCC optimize("O3", "fp-contract=off")
 #endif
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -98,7 +99,9 @@ Vec stonemask(const Vec& x, double fs, const Vec& t, const Vec& f0);
 
 // Column-major matrices with one column per frame
 int cheaptrick_fft_size(double fs);
-Vec cheaptrick(const Vec& x, double fs, const Vec& t, Vec f0, const Vec& vuv, int fft_size, double q1);
+// column(i) says where the envelope of frame i goes; frames come in order
+void cheaptrick(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, int fft_size, double q1,
+                const std::function<double*(size_t)>& column);
 struct Bands { int rows; Vec ap; std::vector<char> voiced; };
 Bands d4c_bands(const Vec& x, double fs, const Vec& t, const Vec& f0, const Vec& vuv, double threshold);
 Vec d4c(const Bands& b, double fs, int fft_size);
