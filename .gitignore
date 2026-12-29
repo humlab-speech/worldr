@@ -2,3 +2,4 @@
 *.so
 worldr.Rcheck/
 worldr_*.tar.gz
+docs/

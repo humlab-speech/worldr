@@ -29,13 +29,18 @@ check_number <- function(..., min = 0) {
 }
 
 check_f0 <- function(source, vuv = FALSE) {
-  n <- length(source$temporal_positions)
-  if (!is.list(source) || n < 2L || length(source$f0) != n || anyNA(source$f0) ||
+  n <- if (is.list(source)) length(source$temporal_positions) else 0L
+  if (n < 2L || length(source$f0) != n || anyNA(source$f0) ||
       !length(source$vuv) %in% c(n, if (!vuv) 0L))
     stop("`source` must be a list like the one returned by harvest(), with ",
          "`temporal_positions`, `f0` and `vuv` of equal length.", call. = FALSE)
   if (is.unsorted(source$temporal_positions, strictly = TRUE))
     stop("`source$temporal_positions` must increase.", call. = FALSE)
+}
+
+check_spectrum <- function(spectrum) {
+  if (!is.list(spectrum))
+    stop("`spectrum` must be a list like the one returned by cheaptrick().", call. = FALSE)
 }
 
 check_fft_size <- function(fft_size, fs) {
@@ -290,6 +295,7 @@ check_d4c <- function(x, fs, source, threshold) {
 #' @export
 synthesis <- function(source, spectrum) {
   check_f0(source, vuv = TRUE)
+  check_spectrum(spectrum)
   n <- length(source$f0)
   check_matrix(spectrum$spectrogram, "spectrum$spectrogram", cols = n)
   check_matrix(source$aperiodicity, "source$aperiodicity", nrow(spectrum$spectrogram), n)
@@ -329,6 +335,7 @@ synthesis <- function(source, spectrum) {
 #' @export
 synthesis_requiem <- function(source, spectrum, seeds = get_seeds_signals(spectrum$fs)) {
   check_f0(source, vuv = TRUE)
+  check_spectrum(spectrum)
   n <- length(source$f0)
   check_matrix(spectrum$spectrogram, "spectrum$spectrogram", cols = n)
   check_number(`spectrum$fs` = spectrum$fs)

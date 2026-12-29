@@ -33,21 +33,31 @@ for k = 1:size(cases, 1)
     put(d, 'cols', cols); put(d, 'sp', c.spectrogram(:, cols)); put(d, 'ap', a.aperiodicity(:, cols));
     put(d, 'linpower', sum(c.spectrogram ./ max(max(c.spectrogram)))');
     put(d, 'bap', r.band_aperiodicity);
-    y = Synthesis(a, c); put(d, 'synthesis', y);
+    y = Synthesis(a, c); put_thin(d, 'synthesis', y);
     clear SynthesisRequiem                                      % GenerateNoise keeps a persistent index
-    s = GetSeedsSignals(fs); put(d, 'pulse', s.pulse); put(d, 'noise1', s.noise(:, 1));
-    put(d, 'requiem', SynthesisRequiem(r, c, s));
+    s = GetSeedsSignals(fs); put(d, 'pulse', s.pulse); put_thin(d, 'noise1', s.noise(:, 1));
+    put_thin(d, 'requiem', SynthesisRequiem(r, c, s));
     if fs <= 16000   % larger FFT and lower threshold options
         rng('default'); c = CheapTrick(x, fs, h, struct('fft_size', 4096, 'q1', -0.09));
         a = D4C(x, fs, h, struct('fft_size', 4096, 'threshold', 0.5));
-        put(d, 'sp_opt', c.spectrogram(:, cols)); put(d, 'ap_opt', a.aperiodicity(:, cols));
+        rows = thin(size(c.spectrogram, 1));
+        put(d, 'sp_opt', c.spectrogram(rows, cols)); put(d, 'ap_opt', a.aperiodicity(rows, cols));
     end
     fprintf('%s done\n', cases{k, 1});
 end
 rng('default'); put(out_dir, 'rand', rand(1, 5)); rng(1); put(out_dir, 'rand1', rand(1, 5));
 rng(1); put(out_dir, 'randi', randi(7, 1, 20));
 rng(1); z = randn(1, 50000); put(out_dir, 'randn', z(1:5:end));   % long enough for all branches of the ziggurat
-for r = [2 3 4 5 6 11 12 24], put(out_dir, sprintf('decimate%d', r), decimate(cumsum(x) , r, 3)); end
+for r = [2 3 4 5 6 11 12 24], put_thin(out_dir, sprintf('decimate%d', r), decimate(cumsum(x) , r, 3)); end
+end
+
+% Every 7th value and the last one, to keep the package small
+function i = thin(n)
+i = unique([1:7:n, n]);
+end
+
+function put_thin(d, n, v)
+put(d, n, v(thin(numel(v)))); put(d, [n '_n'], numel(v));
 end
 
 function put(d, n, v)

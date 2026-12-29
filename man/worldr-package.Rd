@@ -17,6 +17,15 @@ The usual order is \code{\link[=harvest]{harvest()}} (or \code{\link[=dio]{dio()
 \references{
 \insertAllCited{}
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://humlab-speech.github.io/worldr/}
+  \item \url{https://github.com/humlab-speech/worldr}
+  \item Report bugs at \url{https://github.com/humlab-speech/worldr/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Fredrik Nylén \email{fredrik.nylen@umu.se} (\href{https://orcid.org/0000-0003-3373-0934}{ORCID})
 

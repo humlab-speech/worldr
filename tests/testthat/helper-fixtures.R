@@ -15,10 +15,9 @@ expect_parity <- function(object, expected, rel = 1e-10, abs = 1e-12, label = de
   invisible(object)
 }
 
-# A sample file of superassp
-sample_file <- function(name) {
-  f <- system.file("samples", package = "superassp")
-  f <- list.files(f, paste0("^", name, "$"), recursive = TRUE, full.names = TRUE)
-  if (!length(f)) testthat::skip(paste("superassp sample", name, "not available"))
-  f[1]
+# The fixtures hold every 7th value of long results and the last one, with the full length in `<name>_n`
+thin <- function(n) unique(c(seq(1, n, 7), n))
+expect_thin_parity <- function(object, m, name, ...) {
+  expect_identical(as.numeric(length(object)), m[[paste0(name, "_n")]], label = paste("length of", name))
+  expect_parity(object[thin(length(object))], m[[name]], ..., label = name)
 }

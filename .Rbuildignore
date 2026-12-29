@@ -3,3 +3,7 @@
 ^\.gitignore$
 ^worldr\.Rcheck$
 ^worldr_.*\.tar\.gz$
+^\.github$
+^_pkgdown\.yml$
+^pkgdown$
+^docs$

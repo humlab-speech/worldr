@@ -1,0 +1,22 @@
+citHeader("To cite worldr in publications, please cite the WORLD vocoder, and the package version you used:")
+
+bibentry(
+  bibtype = "Article",
+  title = "WORLD: A Vocoder-Based High-Quality Speech Synthesis System for Real-Time Applications",
+  author = c(person("Masanori", "Morise"), person("Fumiya", "Yokomori"), person("Kenji", "Ozawa")),
+  journal = "IEICE Transactions on Information and Systems",
+  year = "2016",
+  volume = "E99.D",
+  number = "7",
+  pages = "1877--1884",
+  doi = "10.1587/transinf.2015EDP7457"
+)
+
+bibentry(
+  bibtype = "Manual",
+  title = "worldr: The 'WORLD' Vocoder with 'MATLAB'-Equivalent Output",
+  author = person("Fredrik", "Nylén"),
+  note = paste("R package version", meta$Version),
+  year = "2026",
+  url = "https://github.com/humlab-speech/worldr"
+)

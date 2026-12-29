@@ -15,8 +15,12 @@ Description: A C++ port of the 'MATLAB' version (0.2.3) of the 'WORLD' speech
     CheapTrick, aperiodicity with D4C, and waveform synthesis. The output is
     tested for equality with the 'MATLAB' code.
 License: GPL (>= 3)
+URL: https://humlab-speech.github.io/worldr/,
+    https://github.com/humlab-speech/worldr
+BugReports: https://github.com/humlab-speech/worldr/issues
 Copyright: See the file inst/COPYRIGHTS
 Encoding: UTF-8
+Language: en-GB
 Depends: R (>= 4.1.0)
 Imports: Rcpp, Rdpack
 LinkingTo: Rcpp
