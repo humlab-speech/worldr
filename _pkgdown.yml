@@ -1,0 +1,36 @@
+url: https://humlab-speech.github.io/worldr/
+
+template:
+  bootstrap: 5
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news, related]
+    right: [search, github]
+  components:
+    related:
+      text: Related packages
+      menu:
+        - text: rsacc, noise-robust pitch tracking
+          href: https://humlab-speech.github.io/rsacc/
+        - text: voxitr, measures of prosody
+          href: https://humlab-speech.github.io/voxitr/
+
+reference:
+  - title: F0
+    desc: Harvest is the robust choice, DIO with StoneMask the low-power one.
+    contents: [harvest, dio, stonemask]
+  - title: Spectral envelope and intensity
+    contents: [cheaptrick, envelope_power]
+  - title: Aperiodicity
+    contents: [d4c]
+  - title: Synthesis
+    contents: [synthesis, synthesis_requiem]
+
+articles:
+  - title: Guides
+    navbar: ~
+    contents: [worldr]
+  - title: Background
+    navbar: Background
+    contents: [articles/matlab-differences]

@@ -1,11 +1,19 @@
 #' worldr: the WORLD vocoder with MATLAB-equivalent output
 #'
-#' A C++ port of the MATLAB version (0.2.3) of WORLD
-#' \insertCite{Morise2016}{worldr}, a system that splits speech into F0,
-#' spectral envelope and aperiodicity, and resynthesises it from them.
+#' Splits speech into F0, spectral envelope and aperiodicity, lets you change
+#' them, and turns them back into sound. The results equal those of the MATLAB
+#' version (0.2.3) of WORLD \insertCite{Morise2016}{worldr}.
 #'
-#' The usual order is [harvest()] (or [dio()] and [stonemask()]), then
-#' [cheaptrick()] and [d4c()], and finally [synthesis()].
+#' The usual order is:
+#' \enumerate{
+#'   \item F0 with [harvest()], or with [dio()] and [stonemask()] when speed or
+#'     power matters most.
+#'   \item The spectral envelope with [cheaptrick()], or only the intensity with
+#'     [envelope_power()].
+#'   \item The aperiodicity with [d4c()].
+#'   \item A new waveform with [synthesis()].
+#' }
+#' See `vignette("worldr")` for a worked example.
 #'
 #' @references \insertAllCited{}
 #' @useDynLib worldr, .registration = TRUE
@@ -59,15 +67,24 @@ check_matrix <- function(m, name, rows = NULL, cols) {
 
 #' F0 estimation with Harvest
 #'
-#' Estimates the F0 contour of a speech signal with Harvest
-#' \insertCite{Morise2017}{worldr}. Harvest filters the signal with many
-#' band-pass filters to collect F0 candidates, refines and scores the
-#' candidates by instantaneous frequency, and connects them to a contour. It
-#' was designed to leave few voiced frames undetected, and is the most
-#' time-consuming analysis step in WORLD.
+#' Estimates the F0 contour of a speech signal. This is the F0 method to start
+#' with: it was designed to leave few voiced frames undetected. Pass the result
+#' on to [cheaptrick()] and [d4c()].
 #'
-#' The estimation always uses 1 ms frames internally; `frame_period` only
-#' selects which of them are returned.
+#' Frames without voicing have `f0` 0, so leave them out before you compute
+#' statistics, as in the example. Narrow `f0_floor` and `f0_ceil` to the range of
+#' the speaker if you see octave errors.
+#'
+#' A larger `frame_period` does not save time, because the estimation always uses
+#' 1 ms frames internally and `frame_period` selects which of them are returned.
+#' Harvest takes about 1.3 s per minute of speech on an Apple M1 Pro, more than
+#' all other analysis steps for speech at 16 kHz. [dio()] is the low-power
+#' alternative.
+#'
+#' @section Method:
+#' Band-pass filters collect F0 candidates, which are refined and scored by
+#' instantaneous frequency and connected to a contour
+#' \insertCite{Morise2017}{worldr}.
 #'
 #' @param x Numeric vector with the samples of one channel.
 #' @param fs Sampling frequency in Hz.
@@ -77,7 +94,7 @@ check_matrix <- function(m, name, rows = NULL, cols) {
 #' @returns A list with three vectors of equal length: `temporal_positions`
 #'   (frame times in seconds), `f0` (Hz, 0 in unvoiced frames) and `vuv`
 #'   (1 in voiced and 0 in unvoiced frames).
-#' @seealso [dio()] for a faster and less robust method.
+#' @seealso [dio()] for a much faster and less robust method.
 #' @references \insertAllCited{}
 #' @examples
 #' fs <- 16000
@@ -93,17 +110,30 @@ harvest <- function(x, fs, f0_floor = 71, f0_ceil = 800, frame_period = 5) {
   harvest_cpp(x, fs, f0_floor, f0_ceil, frame_period)
 }
 
-#' F0 estimation with DIO
+#' Fast F0 estimation with DIO
 #'
-#' Estimates the F0 contour of a speech signal with DIO
-#' \insertCite{Morise2009}{worldr}, which low-pass filters the signal at
-#' several cut-off frequencies and picks the F0 whose zero crossings, peaks
-#' and dips agree best. Refine the result with [stonemask()].
+#' Estimates the F0 contour of a speech signal at a small fraction of the cost of
+#' [harvest()]. Choose it for large collections, slow machines or battery power,
+#' when the recordings are clean enough for a less robust method. Refine the
+#' result with [stonemask()], as in the example.
+#'
+#' For one minute of speech at 16 kHz on an Apple M1 Pro, `dio()` takes about
+#' 0.04 s and [stonemask()] 0.05 s, against 1.3 s for [harvest()].
+#'
+#' Frames without voicing have `f0` 0. Very short signals give an error, because
+#' voiced stretches near the ends cannot be judged.
+#'
+#' @section Method:
+#' The signal is low-pass filtered at several cut-off frequencies, and the F0 is
+#' the one whose zero crossings, peaks and dips agree best
+#' \insertCite{Morise2009}{worldr}.
 #'
 #' @inheritParams harvest
-#' @param channels_in_octave Number of low-pass filters per octave.
+#' @param channels_in_octave Number of low-pass filters per octave. More filters
+#'   give more candidates and take longer.
 #' @param target_fs Sampling frequency (Hz) the signal is decimated to.
-#' @param allowed_range Largest relative F0 change allowed between frames.
+#' @param allowed_range Largest relative F0 change allowed between frames; 0.1
+#'   is 10%.
 #'
 #' @returns A list like the one from [harvest()].
 #' @references \insertAllCited{}
@@ -126,9 +156,16 @@ dio <- function(x, fs, f0_floor = 71, f0_ceil = 800, frame_period = 5,
 
 #' F0 refinement with StoneMask
 #'
-#' Refines F0 estimates by the instantaneous frequency of the first harmonics,
-#' as described in the overview of WORLD \insertCite{Morise2016}{worldr}. An
-#' estimate that would change by more than 20% is left as it is.
+#' Makes the F0 estimates from [dio()] more precise. Replace the `f0` of the
+#' [dio()] result with the value of this function, as in the example. Results of
+#' [harvest()] are refined already.
+#'
+#' Unvoiced frames stay 0. An estimate that would change by more than 20% is left
+#' as it is.
+#'
+#' @section Method:
+#' F0 is recomputed from the instantaneous frequency of the first harmonics
+#' \insertCite{Morise2016}{worldr}.
 #'
 #' @inheritParams harvest
 #' @param source A list with `temporal_positions` and `f0`, such as the one
@@ -146,21 +183,29 @@ stonemask <- function(x, fs, source) {
 
 #' Spectral envelope estimation with CheapTrick
 #'
-#' Estimates the spectral envelope at each frame with CheapTrick
-#' \insertCite{Morise2015}{worldr}: F0-adaptive windowing, smoothing of the
-#' power spectrum, and spectral recovery by liftering
-#' \insertCite{Morise2015b}{worldr}. Unvoiced frames, and frames with an F0
-#' below `3 * fs / (fft_size - 3)`, are analysed as if F0 were 500 Hz.
+#' Estimates the spectral envelope of each frame: the spectrum without the
+#' harmonics of the voice. Use it to look at the resonances of the vocal tract, or
+#' pass it to [synthesis()] to rebuild the signal.
 #'
-#' As in the original, noise of the order of the machine precision is added
-#' before the logarithm is taken. It is what MATLAB draws at the start of a
-#' session, so results are reproducible, and R's random number state is untouched.
+#' Row `k` of the spectrogram is the frequency `(k - 1) * fs / fft_size`, so with
+#' `n` rows the frequencies are `seq(0, fs / 2, length.out = n)`. Values are
+#' power; take `10 * log10()` for dB. The matrix takes about 100 MB per minute at
+#' 16 kHz and 200 MB at 48 kHz. If all you need is the intensity of each frame,
+#' [envelope_power()] avoids it.
+#'
+#' @section Method:
+#' The power spectrum of an F0-adaptive window is smoothed and then corrected by
+#' liftering \insertCite{Morise2015,Morise2015b}{worldr}. Unvoiced frames, and
+#' frames with an F0 below `3 * fs / (fft_size - 3)`, are analysed as if F0 were
+#' 500 Hz. As in the original, noise of the order of the machine precision is
+#' added; it is the same in each call and leaves R's random numbers alone.
 #'
 #' @inheritParams harvest
 #' @param source F0 information: the list returned by [harvest()] or [dio()].
-#' @param q1 Spectral recovery parameter.
-#' @param fft_size FFT length. `NULL` gives the smallest power of two that can
-#'   handle an F0 of 71 Hz.
+#' @param q1 Spectral recovery parameter. Keep the default unless you want to
+#'   reproduce an analysis with another value.
+#' @param fft_size FFT length, an even number. `NULL` gives the smallest power of
+#'   two that can handle an F0 of 71 Hz. Choose a larger one for lower voices.
 #'
 #' @returns A list with `temporal_positions`, `spectrogram` (power, one row for
 #'   each of the `fft_size / 2 + 1` frequencies from 0 to `fs / 2`, one column
@@ -214,14 +259,21 @@ envelope_power <- function(x, fs, source, q1 = -0.15, fft_size = NULL) {
 
 #' Aperiodicity estimation with D4C
 #'
-#' `d4c()` estimates the aperiodicity of each frame with D4C
-#' \insertCite{Morise2016b}{worldr}, for use with [synthesis()].
-#' `d4c_requiem()` returns the same estimates per frequency band, for use with
-#' [synthesis_requiem()].
+#' Estimates how noisy the voice is in each frame and at each frequency, from 0
+#' for a purely periodic to 1 for a purely noisy voice. [synthesis()] needs it to mix
+#' pulses and noise. `d4c_requiem()` gives the same estimates per frequency band,
+#' for [synthesis_requiem()].
 #'
-#' Frames are first classified by the share of their power below 4 kHz
-#' ("D4C Love Train"). Frames that fail this test, and frames that are unvoiced
-#' in `source`, are fully aperiodic.
+#' Both functions return `source` with one matrix added, so the result holds
+#' everything that the synthesis needs besides the envelope. Frames that are
+#' unvoiced in `source` are fully aperiodic. So are frames with too little of their
+#' power below 4 kHz, which `threshold` controls.
+#'
+#' The sampling frequency must be at least 7900 Hz.
+#'
+#' @section Method:
+#' D4C \insertCite{Morise2016b}{worldr}, with the voicing test called "D4C Love
+#' Train" in WORLD.
 #'
 #' @inheritParams cheaptrick
 #' @param threshold Lowest share of power below 4 kHz in a voiced frame, from
@@ -268,13 +320,17 @@ check_d4c <- function(x, fs, source, threshold) {
 
 #' Waveform synthesis
 #'
-#' Synthesises speech from F0, aperiodicity and spectral envelope
-#' \insertCite{Morise2016}{worldr}. Each vocal cord vibration contributes a
-#' minimum-phase periodic response and a noise response.
+#' Turns F0, aperiodicity and spectral envelope back into sound. Change them first
+#' to change the voice: multiply `source$f0` to move the pitch, as in the example.
 #'
-#' The noise is the sequence that MATLAB draws, from a generator with a fixed seed
-#' and the ziggurat method of \insertCite{Marsaglia2000;textual}{worldr}. The same
-#' input always gives the same output, and R's random number state is untouched.
+#' The samples can go beyond -1 and 1 after a change, so scale them before you write a
+#' sound file. The same input always gives the same output, and R's random number
+#' state is untouched.
+#'
+#' @section Method:
+#' Each vocal cord vibration adds a minimum-phase periodic response and a noise
+#' response \insertCite{Morise2016}{worldr}. The noise is the sequence that MATLAB
+#' draws, by the method of \insertCite{Marsaglia2000;textual}{worldr}.
 #'
 #' @param source The list returned by [d4c()].
 #' @param spectrum The list returned by [cheaptrick()].
@@ -287,11 +343,13 @@ check_d4c <- function(x, fs, source, threshold) {
 #' t <- seq(0, 0.3, by = 1 / fs)
 #' x <- rowSums(sapply(1:10, function(h) sin(2 * pi * 120 * h * t) / h))
 #' f0 <- harvest(x, fs)
-#' y <- synthesis(d4c(x, fs, f0), cheaptrick(x, fs, f0))
+#' source <- d4c(x, fs, f0)
+#' spectrum <- cheaptrick(x, fs, f0)
+#' y <- synthesis(source, spectrum)
 #' # raise the pitch by a fifth
-#' src <- d4c(x, fs, f0)
-#' src$f0 <- src$f0 * 1.5
-#' y <- synthesis(src, cheaptrick(x, fs, f0))
+#' source$f0 <- source$f0 * 1.5
+#' higher <- synthesis(source, spectrum)
+#' median(harvest(higher, fs)$f0)
 #' @export
 synthesis <- function(source, spectrum) {
   check_f0(source, vuv = TRUE)
@@ -306,13 +364,18 @@ synthesis <- function(source, spectrum) {
 
 #' Waveform synthesis with the Requiem generator
 #'
-#' `synthesis_requiem()` builds an excitation signal from band-wise pulses and
-#' velvet noise, and filters it with the spectral envelope by overlap-add.
-#' `get_seeds_signals()` makes the pulses and the noise.
+#' An alternative to [synthesis()] that takes the aperiodicity per band from
+#' [d4c_requiem()]. It took less than half the time of [synthesis()] in our
+#' measurements.
 #'
-#' The noise is the sequence that the MATLAB code generates. Each call to
-#' `synthesis_requiem()` reads it from the start; the MATLAB code continues
-#' where the previous call in the session ended.
+#' `synthesis_requiem()` makes the pulses and noise it needs. To synthesise many
+#' signals with the same sampling frequency, make them once with
+#' `get_seeds_signals()` and pass them as `seeds`.
+#'
+#' @section Method:
+#' An excitation signal is built from band-wise pulses and velvet noise, and
+#' filtered with the envelope by overlap-add. Each call reads the noise from its
+#' start; the MATLAB code continues where the previous call in the session ended.
 #'
 #' @param source The list returned by [d4c_requiem()].
 #' @param spectrum The list returned by [cheaptrick()].

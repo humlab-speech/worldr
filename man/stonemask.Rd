@@ -18,10 +18,20 @@ from \code{\link[=dio]{dio()}}.}
 A numeric vector with the refined F0 of each frame, in Hz.
 }
 \description{
-Refines F0 estimates by the instantaneous frequency of the first harmonics,
-as described in the overview of WORLD \insertCite{Morise2016}{worldr}. An
-estimate that would change by more than 20\% is left as it is.
+Makes the F0 estimates from \code{\link[=dio]{dio()}} more precise. Replace the \code{f0} of the
+\code{\link[=dio]{dio()}} result with the value of this function, as in the example. Results of
+\code{\link[=harvest]{harvest()}} are refined already.
 }
+\details{
+Unvoiced frames stay 0. An estimate that would change by more than 20\% is left
+as it is.
+}
+\section{Method}{
+
+F0 is recomputed from the instantaneous frequency of the first harmonics
+\insertCite{Morise2016}{worldr}.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.5, by = 1 / fs)

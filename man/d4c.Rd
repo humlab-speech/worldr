@@ -31,16 +31,25 @@ multiple of 3 kHz, and \code{fs / 2}.}
 }
 }
 \description{
-\code{d4c()} estimates the aperiodicity of each frame with D4C
-\insertCite{Morise2016b}{worldr}, for use with \code{\link[=synthesis]{synthesis()}}.
-\code{d4c_requiem()} returns the same estimates per frequency band, for use with
-\code{\link[=synthesis_requiem]{synthesis_requiem()}}.
+Estimates how noisy the voice is in each frame and at each frequency, from 0
+for a purely periodic to 1 for a purely noisy voice. \code{\link[=synthesis]{synthesis()}} needs it to mix
+pulses and noise. \code{d4c_requiem()} gives the same estimates per frequency band,
+for \code{\link[=synthesis_requiem]{synthesis_requiem()}}.
 }
 \details{
-Frames are first classified by the share of their power below 4 kHz
-("D4C Love Train"). Frames that fail this test, and frames that are unvoiced
-in \code{source}, are fully aperiodic.
+Both functions return \code{source} with one matrix added, so the result holds
+everything that the synthesis needs besides the envelope. Frames that are
+unvoiced in \code{source} are fully aperiodic. So are frames with too little of their
+power below 4 kHz, which \code{threshold} controls.
+
+The sampling frequency must be at least 7900 Hz.
 }
+\section{Method}{
+
+D4C \insertCite{Morise2016b}{worldr}, with the voicing test called "D4C Love
+Train" in WORLD.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.3, by = 1 / fs)

@@ -13,10 +13,11 @@ envelope_power(x, fs, source, q1 = -0.15, fft_size = NULL)
 
 \item{source}{F0 information: the list returned by \code{\link[=harvest]{harvest()}} or \code{\link[=dio]{dio()}}.}
 
-\item{q1}{Spectral recovery parameter.}
+\item{q1}{Spectral recovery parameter. Keep the default unless you want to
+reproduce an analysis with another value.}
 
-\item{fft_size}{FFT length. \code{NULL} gives the smallest power of two that can
-handle an F0 of 71 Hz.}
+\item{fft_size}{FFT length, an even number. \code{NULL} gives the smallest power of
+two that can handle an F0 of 71 Hz. Choose a larger one for lower voices.}
 }
 \value{
 A numeric vector with one value for each frame of \code{source}. It

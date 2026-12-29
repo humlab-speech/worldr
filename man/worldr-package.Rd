@@ -6,13 +6,21 @@
 \alias{worldr-package}
 \title{worldr: the WORLD vocoder with MATLAB-equivalent output}
 \description{
-A C++ port of the MATLAB version (0.2.3) of WORLD
-\insertCite{Morise2016}{worldr}, a system that splits speech into F0,
-spectral envelope and aperiodicity, and resynthesises it from them.
+Splits speech into F0, spectral envelope and aperiodicity, lets you change
+them, and turns them back into sound. The results equal those of the MATLAB
+version (0.2.3) of WORLD \insertCite{Morise2016}{worldr}.
 }
 \details{
-The usual order is \code{\link[=harvest]{harvest()}} (or \code{\link[=dio]{dio()}} and \code{\link[=stonemask]{stonemask()}}), then
-\code{\link[=cheaptrick]{cheaptrick()}} and \code{\link[=d4c]{d4c()}}, and finally \code{\link[=synthesis]{synthesis()}}.
+The usual order is:
+\enumerate{
+\item F0 with \code{\link[=harvest]{harvest()}}, or with \code{\link[=dio]{dio()}} and \code{\link[=stonemask]{stonemask()}} when speed or
+power matters most.
+\item The spectral envelope with \code{\link[=cheaptrick]{cheaptrick()}}, or only the intensity with
+\code{\link[=envelope_power]{envelope_power()}}.
+\item The aperiodicity with \code{\link[=d4c]{d4c()}}.
+\item A new waveform with \code{\link[=synthesis]{synthesis()}}.
+}
+See \code{vignette("worldr")} for a worked example.
 }
 \references{
 \insertAllCited{}

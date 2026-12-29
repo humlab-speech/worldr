@@ -29,15 +29,22 @@ samples. \code{get_seeds_signals()} returns a list of two matrices, \code{pulse}
 \code{noise}, with one column per frequency band.
 }
 \description{
-\code{synthesis_requiem()} builds an excitation signal from band-wise pulses and
-velvet noise, and filters it with the spectral envelope by overlap-add.
-\code{get_seeds_signals()} makes the pulses and the noise.
+An alternative to \code{\link[=synthesis]{synthesis()}} that takes the aperiodicity per band from
+\code{\link[=d4c_requiem]{d4c_requiem()}}. It took less than half the time of \code{\link[=synthesis]{synthesis()}} in our
+measurements.
 }
 \details{
-The noise is the sequence that the MATLAB code generates. Each call to
-\code{synthesis_requiem()} reads it from the start; the MATLAB code continues
-where the previous call in the session ended.
+\code{synthesis_requiem()} makes the pulses and noise it needs. To synthesise many
+signals with the same sampling frequency, make them once with
+\code{get_seeds_signals()} and pass them as \code{seeds}.
 }
+\section{Method}{
+
+An excitation signal is built from band-wise pulses and velvet noise, and
+filtered with the envelope by overlap-add. Each call reads the noise from its
+start; the MATLAB code continues where the previous call in the session ended.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.3, by = 1 / fs)

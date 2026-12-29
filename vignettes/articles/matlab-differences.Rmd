@@ -1,0 +1,8 @@
+---
+title: "Differences from MATLAB"
+---
+
+```{r, echo = FALSE, results = "asis"}
+# QUIRKS.md without its title, so that there is one source
+cat(readLines("../../QUIRKS.md")[-1], sep = "\n")
+```

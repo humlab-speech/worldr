@@ -13,10 +13,11 @@ cheaptrick(x, fs, source, q1 = -0.15, fft_size = NULL)
 
 \item{source}{F0 information: the list returned by \code{\link[=harvest]{harvest()}} or \code{\link[=dio]{dio()}}.}
 
-\item{q1}{Spectral recovery parameter.}
+\item{q1}{Spectral recovery parameter. Keep the default unless you want to
+reproduce an analysis with another value.}
 
-\item{fft_size}{FFT length. \code{NULL} gives the smallest power of two that can
-handle an F0 of 71 Hz.}
+\item{fft_size}{FFT length, an even number. \code{NULL} gives the smallest power of
+two that can handle an F0 of 71 Hz. Choose a larger one for lower voices.}
 }
 \value{
 A list with \code{temporal_positions}, \code{spectrogram} (power, one row for
@@ -24,17 +25,26 @@ each of the \code{fft_size / 2 + 1} frequencies from 0 to \code{fs / 2}, one col
 per frame) and \code{fs}.
 }
 \description{
-Estimates the spectral envelope at each frame with CheapTrick
-\insertCite{Morise2015}{worldr}: F0-adaptive windowing, smoothing of the
-power spectrum, and spectral recovery by liftering
-\insertCite{Morise2015b}{worldr}. Unvoiced frames, and frames with an F0
-below \code{3 * fs / (fft_size - 3)}, are analysed as if F0 were 500 Hz.
+Estimates the spectral envelope of each frame: the spectrum without the
+harmonics of the voice. Use it to look at the resonances of the vocal tract, or
+pass it to \code{\link[=synthesis]{synthesis()}} to rebuild the signal.
 }
 \details{
-As in the original, noise of the order of the machine precision is added
-before the logarithm is taken. It is what MATLAB draws at the start of a
-session, so results are reproducible, and R's random number state is untouched.
+Row \code{k} of the spectrogram is the frequency \code{(k - 1) * fs / fft_size}, so with
+\code{n} rows the frequencies are \code{seq(0, fs / 2, length.out = n)}. Values are
+power; take \code{10 * log10()} for dB. The matrix takes about 100 MB per minute at
+16 kHz and 200 MB at 48 kHz. If all you need is the intensity of each frame,
+\code{\link[=envelope_power]{envelope_power()}} avoids it.
 }
+\section{Method}{
+
+The power spectrum of an F0-adaptive window is smoothed and then corrected by
+liftering \insertCite{Morise2015,Morise2015b}{worldr}. Unvoiced frames, and
+frames with an F0 below \code{3 * fs / (fft_size - 3)}, are analysed as if F0 were
+500 Hz. As in the original, noise of the order of the machine precision is
+added; it is the same in each call and leaves R's random numbers alone.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.3, by = 1 / fs)

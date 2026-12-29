@@ -21,17 +21,28 @@ A list with three vectors of equal length: \code{temporal_positions}
 (1 in voiced and 0 in unvoiced frames).
 }
 \description{
-Estimates the F0 contour of a speech signal with Harvest
-\insertCite{Morise2017}{worldr}. Harvest filters the signal with many
-band-pass filters to collect F0 candidates, refines and scores the
-candidates by instantaneous frequency, and connects them to a contour. It
-was designed to leave few voiced frames undetected, and is the most
-time-consuming analysis step in WORLD.
+Estimates the F0 contour of a speech signal. This is the F0 method to start
+with: it was designed to leave few voiced frames undetected. Pass the result
+on to \code{\link[=cheaptrick]{cheaptrick()}} and \code{\link[=d4c]{d4c()}}.
 }
 \details{
-The estimation always uses 1 ms frames internally; \code{frame_period} only
-selects which of them are returned.
+Frames without voicing have \code{f0} 0, so leave them out before you compute
+statistics, as in the example. Narrow \code{f0_floor} and \code{f0_ceil} to the range of
+the speaker if you see octave errors.
+
+A larger \code{frame_period} does not save time, because the estimation always uses
+1 ms frames internally and \code{frame_period} selects which of them are returned.
+Harvest takes about 1.3 s per minute of speech on an Apple M1 Pro, more than
+all other analysis steps for speech at 16 kHz. \code{\link[=dio]{dio()}} is the low-power
+alternative.
 }
+\section{Method}{
+
+Band-pass filters collect F0 candidates, which are refined and scored by
+instantaneous frequency and connected to a contour
+\insertCite{Morise2017}{worldr}.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.5, by = 1 / fs)
@@ -43,5 +54,5 @@ median(f0$f0[f0$vuv == 1])
 \insertAllCited{}
 }
 \seealso{
-\code{\link[=dio]{dio()}} for a faster and less robust method.
+\code{\link[=dio]{dio()}} for a much faster and less robust method.
 }

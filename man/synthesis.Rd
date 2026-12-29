@@ -16,25 +16,33 @@ A numeric vector with the synthesised samples, at the sampling
 frequency \code{spectrum$fs}.
 }
 \description{
-Synthesises speech from F0, aperiodicity and spectral envelope
-\insertCite{Morise2016}{worldr}. Each vocal cord vibration contributes a
-minimum-phase periodic response and a noise response.
+Turns F0, aperiodicity and spectral envelope back into sound. Change them first
+to change the voice: multiply \code{source$f0} to move the pitch, as in the example.
 }
 \details{
-The noise is the sequence that MATLAB draws, from a generator with a fixed seed
-and the ziggurat method of \insertCite{Marsaglia2000;textual}{worldr}. The same
-input always gives the same output, and R's random number state is untouched.
+The samples can go beyond -1 and 1 after a change, so scale them before you write a
+sound file. The same input always gives the same output, and R's random number
+state is untouched.
 }
+\section{Method}{
+
+Each vocal cord vibration adds a minimum-phase periodic response and a noise
+response \insertCite{Morise2016}{worldr}. The noise is the sequence that MATLAB
+draws, by the method of \insertCite{Marsaglia2000;textual}{worldr}.
+}
+
 \examples{
 fs <- 16000
 t <- seq(0, 0.3, by = 1 / fs)
 x <- rowSums(sapply(1:10, function(h) sin(2 * pi * 120 * h * t) / h))
 f0 <- harvest(x, fs)
-y <- synthesis(d4c(x, fs, f0), cheaptrick(x, fs, f0))
+source <- d4c(x, fs, f0)
+spectrum <- cheaptrick(x, fs, f0)
+y <- synthesis(source, spectrum)
 # raise the pitch by a fifth
-src <- d4c(x, fs, f0)
-src$f0 <- src$f0 * 1.5
-y <- synthesis(src, cheaptrick(x, fs, f0))
+source$f0 <- source$f0 * 1.5
+higher <- synthesis(source, spectrum)
+median(harvest(higher, fs)$f0)
 }
 \references{
 \insertAllCited{}
